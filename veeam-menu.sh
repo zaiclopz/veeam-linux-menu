@@ -5,6 +5,7 @@
 
 CONF=/etc/veeam-menu.conf
 VEEAM_REPO_DEB_URL="https://repository.veeam.com/backup/linux/agent/dpkg/debian/public/pool/veeam/v/veeam-release-deb/veeam-release-deb_1.0.9_amd64.deb"
+VEEAM_KEYS_URL="https://repository.veeam.com/keys"
 TMP_LV_NAME=veeam_tmp
 TMP_LV_MNT=/mnt/veeam_tmp
 NET_MNT=/mnt/veeam_net
@@ -99,11 +100,15 @@ install_veeam() {
   info "Modul snapshot ales pentru kernel $kv: $snap"
 
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update || { err "apt update a esuat"; return; }
-  apt-get install -y wget ca-certificates dkms "linux-headers-$(uname -r)" || warn "headere kernel lipsa? (modulul poate esua la compilare)"
+  command -v wget >/dev/null || apt-get install -y wget
   local deb=/tmp/veeam-release.deb
   wget -qO "$deb" "$VEEAM_REPO_DEB_URL" || { err "Nu pot descarca $VEEAM_REPO_DEB_URL"; return; }
-  dpkg -i "$deb" && apt-get update || { err "Repo Veeam nu s-a adaugat"; return; }
+  dpkg -i "$deb" || { err "Repo Veeam nu s-a adaugat"; return; }
+  # pachetul release are cheia veche (expirata); repo-ul e semnat acum cu cheile din /keys
+  wget -qO /etc/apt/trusted.gpg.d/veeam.gpg "$VEEAM_KEYS_URL/veeam.gpg" || warn "Nu pot descarca veeam.gpg"
+  wget -qO /etc/apt/trusted.gpg.d/veeam-deb.gpg "$VEEAM_KEYS_URL/DEB-9BB5AC67.gpg" || warn "Nu pot descarca DEB-9BB5AC67.gpg"
+  apt-get update || { err "apt update a esuat"; return; }
+  apt-get install -y ca-certificates dkms "linux-headers-$(uname -r)" || warn "headere kernel lipsa? (modulul poate esua la compilare)"
   if ! apt-get install -y "$snap" veeam; then
     err "Instalarea $snap + veeam a esuat (de obicei lipsesc headerele kernelului sau Secure Boot blocheaza modulul)."
     err "Backup-ul complet (volume-level) are nevoie de modulul de snapshot. Rezolva eroarea de mai sus si reincearca."
